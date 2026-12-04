@@ -40,6 +40,8 @@ if COMMIT="$(git rev-parse HEAD 2>/dev/null)"; then
   /usr/libexec/PlistBuddy -c "Add :QBCommit string $COMMIT" -c "Add :QBSourceDir string $PWD" \
     -c "Add :QBBuilt string $(date -u +%Y-%m-%dT%H:%M:%SZ)" "$APP/Contents/Info.plist"
 fi
+# Where it updates from: the manifest CI puts in the S3 bucket (ci/publish_s3.sh).
+/usr/libexec/PlistBuddy -c "Add :QBUpdateURL string ${QB_UPDATE_URL:-https://s3.ryuryu.fun/quotabar/latest.json}" "$APP/Contents/Info.plist"
 # The icon, at the sizes macOS asks for.
 ICONSET="$(mktemp -d)/AppIcon.iconset"
 mkdir -p "$ICONSET"

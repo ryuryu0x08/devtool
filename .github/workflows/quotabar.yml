@@ -26,6 +26,8 @@ jobs:
           curl -sSL https://registry.npmjs.org/@fontsource-variable/inter/-/inter-5.1.0.tgz | tar xz -C "$RUNNER_TEMP"
           swift ci/fontcheck.swift "$RUNNER_TEMP"/package/files/inter-latin-wght-normal.woff2 "$RUNNER_TEMP"/package/files/inter-latin-wght-normal.woff2
       - name: Build, with a font
+        env:
+          QB_UPDATE_URL: https://s3.ryuryu.fun/${{ vars.QB_S3_BUCKET || 'quotabar' }}/latest.json
         run: |
           mkdir -p "$RUNNER_TEMP/fonts"
           cp "$RUNNER_TEMP"/package/files/inter-latin-wght-normal.woff2 "$RUNNER_TEMP/fonts/"
@@ -54,6 +56,16 @@ jobs:
           else
             echo "quotabar-stable is ahead (a newer run); left as it is"
           fi
+      # The app updates from here: the zip, then latest.json naming it.
+      - name: Publish to S3
+        if: github.ref == 'refs/heads/main'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.QB_S3_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.QB_S3_SECRET_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+          S3_ENDPOINT: https://s3.ryuryu.fun
+          S3_BUCKET: ${{ vars.QB_S3_BUCKET || 'quotabar' }}
+        run: ci/publish_s3.sh
       - uses: actions/upload-artifact@v4
         with:
           name: QuotaBar

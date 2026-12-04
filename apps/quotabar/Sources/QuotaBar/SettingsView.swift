@@ -827,10 +827,10 @@ private struct UpdateRows: View {
           Text("检查中...").foregroundStyle(.secondary)
         case .upToDate:
           Text("已是最新").foregroundStyle(.secondary)
-        case .available(let n, let subject):
-          Text("有 \(n) 处新改动" + (subject.map { ": " + $0 } ?? "")).foregroundStyle(.blue).lineLimit(2)
+        case .available(_, let subject):
+          Text("有新版本" + (subject.map { ": " + $0 } ?? "")).foregroundStyle(.blue).lineLimit(2)
         case .installing:
-          Text("正在编译安装, 约 1 分钟, 完成后自动重开").foregroundStyle(.secondary)
+          Text("正在下载安装, 完成后自动重开").foregroundStyle(.secondary)
         case .failed(let why):
           HStack(spacing: 8) {
             Text(why).foregroundStyle(.orange)
@@ -839,7 +839,7 @@ private struct UpdateRows: View {
             }
           }
         case .unavailable:
-          Text("非 build.sh 从 git 目录编译, 不能自动更新").foregroundStyle(.secondary)
+          Text("没有更新地址 (非 build.sh 编译), 不能自动更新").foregroundStyle(.secondary)
         }
       }
       .font(.ui(11))
