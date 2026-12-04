@@ -56,9 +56,7 @@ struct SettingsView: View {
           footer("看板读到当前 key 额度已用完 (或公司网关回 403, 如部门额度用尽) 时, 请求换成所选模型发给所选网关; 读数显示额度恢复后自动切回. 换网关后原来的提示词缓存用不上")
         }
         Section {
-          ForEach(store.people) { p in
-            PersonKeyRow(p: p).transition(.opacity)
-          }
+          if !store.people.isEmpty { PeopleList() }
           AddKeyField()
         } header: {
           header("人员")
@@ -161,28 +159,97 @@ struct SettingsView: View {
 }
 
 /// A person in the settings: the name, and the whole key, to read, select or copy.
+/// The people, in their order, reordered by dragging a row (by its name line or the handle; the
+/// key below stays selectable text): the dragged row lifts and follows the pointer, the others
+/// make room as it passes, and on letting go it settles in the gap and the order is saved. The
+/// panel and the dashboard show people in this order.
+private struct PeopleList: View {
+  @Environment(Store.self) private var store
+  /// The person being dragged, and how far.
+  @State private var drag: String?
+  @State private var dy: CGFloat = 0
+  static let rowH: CGFloat = 50
+
+  var body: some View {
+    let ps = store.people
+    let from = drag.flatMap { d in ps.firstIndex { $0.id == d } }
+    let target = from.map { Self.target(from: $0, dy: dy, count: ps.count) }
+    VStack(spacing: 0) {
+      ForEach(Array(ps.enumerated()), id: \.element.id) { i, p in
+        let lifted = p.id == drag
+        PersonKeyRow(p: p, grip: AnyGesture(grip(p, ps).map { _ in () }))
+          .padding(.horizontal, lifted ? 8 : 0)
+          .frame(height: Self.rowH)
+          .background {
+            if lifted {
+              RoundedRectangle(cornerRadius: 8)
+                .fill(Color(nsColor: .controlBackgroundColor))
+                .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+            }
+          }
+          .overlay(alignment: .bottom) {
+            if i < ps.count - 1 && !lifted && drag == nil { Divider() }
+          }
+          .scaleEffect(lifted ? 1.02 : 1)
+          .offset(y: lifted ? dy : Self.shift(i, from: from, to: target) * Self.rowH)
+          // The dragged row follows the pointer as it is; the others slide out of its way.
+          .animation(lifted ? nil : .snappy(duration: 0.18), value: target)
+          .zIndex(lifted ? 1 : 0)
+          .transition(.opacity)
+      }
+    }
+    .coordinateSpace(name: "people")
+  }
+
+  /// Where the row dragged from `from` by `dy` would land.
+  static func target(from: Int, dy: CGFloat, count: Int) -> Int {
+    max(0, min(count - 1, Int((CGFloat(from) + dy / rowH).rounded())))
+  }
+
+  /// How many rows row `i` moves to make room (-1 up, 1 down, 0 stays).
+  static func shift(_ i: Int, from: Int?, to: Int?) -> CGFloat {
+    guard let f = from, let t = to else { return 0 }
+    if f < t && i > f && i <= t { return -1 }
+    if f > t && i >= t && i < f { return 1 }
+    return 0
+  }
+
+  private func grip(_ p: Person, _ ps: [Person]) -> some Gesture {
+    DragGesture(minimumDistance: 3, coordinateSpace: .named("people"))
+      .onChanged { v in
+        guard let f = ps.firstIndex(where: { $0.id == p.id }) else { return }
+        if drag == nil { withAnimation(.snappy(duration: 0.15)) { drag = p.id } }
+        // Not past the first or the last row.
+        dy = min(max(v.translation.height, -CGFloat(f) * Self.rowH), CGFloat(ps.count - 1 - f) * Self.rowH)
+      }
+      .onEnded { _ in
+        guard let f = ps.firstIndex(where: { $0.id == p.id }) else { drag = nil; dy = 0; return }
+        let t = Self.target(from: f, dy: dy, count: ps.count)
+        withAnimation(.snappy(duration: 0.22)) {
+          if t != f { store.movePerson(p.id, to: ps[t].id) }
+          drag = nil
+          dy = 0
+        }
+      }
+  }
+}
+
 private struct PersonKeyRow: View {
   @Environment(Store.self) private var store
   let p: Person
+  /// Dragging the row (PeopleList).
+  let grip: AnyGesture<Void>
   @State private var copied = false
-  /// Another person is dragged over this one.
-  @State private var target = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack {
-        // Dragged by the handle (the key below is selectable text): onto another person, it
-        // takes their place; the panel and the dashboard show people in this order.
         Image(systemName: "line.3.horizontal")
           .font(.system(size: 11))
           .foregroundStyle(.tertiary)
           .frame(width: 16, height: 16)
-          .contentShape(Rectangle())
-          .draggable(PersonDrag.prefix + p.id) {
-            Text(p.label).font(.serif(14, .semibold)).padding(6)
-          }
           .help("拖动调整顺序")
-        Text(p.label).font(p.name == nil ? .mono(13) : .serif(14, .semibold))
+        Text(p.label).font(p.name == nil ? .mono(13) : .serif(14, .semibold)).lineLimit(1)
         Spacer()
         if !p.key.isEmpty {
           Button {
@@ -203,29 +270,18 @@ private struct PersonKeyRow: View {
           .foregroundStyle(.red)
           .help("删除")
       }
+      .contentShape(Rectangle())
+      .onHover { inside in inside ? NSCursor.openHand.push() : NSCursor.pop() }
+      .gesture(grip)
       Text(p.key.isEmpty ? "等待新 key" : p.key)
         .font(.mono(11.5))
         .foregroundStyle(.secondary)
         .textSelection(.enabled)
-        .lineLimit(2)
+        .lineLimit(1)
         .truncationMode(.middle)
         .padding(.leading, 24)
     }
-    .padding(.vertical, 2)
-    .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(target ? 0.15 : 0)).padding(-4))
-    .animation(.snappy, value: target)
-    .dropDestination(for: String.self) { items, _ in
-      guard let id = items.first.flatMap(PersonDrag.id) else { return false }
-      store.movePerson(id, to: p.id)
-      return true
-    } isTargeted: { target = $0 }
   }
-}
-
-/// What a dragged person carries: their id, marked so that other dragged text isn't taken for one.
-private enum PersonDrag {
-  static let prefix = "quotabar-person:"
-  static func id(_ s: String) -> String? { s.hasPrefix(prefix) ? String(s.dropFirst(prefix.count)) : nil }
 }
 
 /// Under an http model API: the local forwarder Desktop needs, shown on only once it runs.
