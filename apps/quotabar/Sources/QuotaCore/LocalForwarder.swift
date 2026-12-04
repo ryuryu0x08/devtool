@@ -447,8 +447,6 @@ public final class LocalForwarder: @unchecked Sendable {
   /// answers all the lists); else to the model API. Each is recorded in the request log, with the
   /// gateway and the key it went with.
   private func dispatch(_ c: NWConnection, head: String, body: Data) {
-    // A name given to Desktop (the prefix in front of another model): the model it stands for.
-    let (head, body) = unprefixing(head: head, body: body)
     let sent = Self.sentKey(head)
     guard let line = Self.requestLine(head) else { return reply(c, 400, "bad request") }
     let (method, path) = line
@@ -479,7 +477,7 @@ public final class LocalForwarder: @unchecked Sendable {
     if !gws.isEmpty {
       if method == "GET" && ModelRoutes.isList(path) {
         let id = requestLog?.add(method: method, path: path, model: nil, gateway: .all, key: label(companyKey))
-        return listModels(c, head: head, path: path, gateways: gws, record: id, forDesktop: Self.fromDesktop(head))
+        return listModels(c, head: head, path: path, gateways: gws, record: id)
       }
       if case .gateway(let gid) = routes.route(model), let g = named(gid) {
         guard let req = rewrite(head, to: g.up, key: sent ? g.key : nil) else { return reply(c, 400, "bad request") }
@@ -538,8 +536,7 @@ public final class LocalForwarder: @unchecked Sendable {
   /// its gateway's key, with the models typed in for it added; the routes follow what was read.
   /// The model API's answer, if not a list (a key turned down, say), is passed back as it is;
   /// another gateway's failing leaves out its models (but those typed in).
-  /// `forDesktop`: the models not named claude… get ModelRoutes.desktopPrefix, so that Desktop offers them.
-  private func listModels(_ c: NWConnection, head: String, path: String, gateways gws: [Gateway], record: Int?, forDesktop: Bool) {
+  private func listModels(_ c: NWConnection, head: String, path: String, gateways gws: [Gateway], record: Int?) {
     let sent = Self.sentKey(head)
     let companyAuth = sent ? (key.map { "Bearer " + $0 } ?? Self.header("authorization", in: head)) : nil
     let version = Self.header("anthropic-version", in: head)
@@ -588,34 +585,9 @@ public final class LocalForwarder: @unchecked Sendable {
         if !missing.isEmpty { self.log?("GET \(path): 读不到 " + missing.joined(separator: ", ") + " 的模型列表") }
         self.log?("GET \(path): \(ModelRoutes.ids(in: merged)?.count ?? 0) 个模型")
         if let record { self.requestLog?.finish(record, status: 200, note: missing.isEmpty ? nil : "没读到: " + missing.joined(separator: ", ")) }
-        self.reply(c, 200, forDesktop ? ModelRoutes.prefixedForDesktop(merged) ?? merged : merged, json: true)
+        self.reply(c, 200, merged, json: true)
       }
     }
-  }
-
-  /// Claude Code says it is (User-Agent claude-cli/…); the other clients here are Desktop.
-  static func fromDesktop(_ head: String) -> Bool {
-    !(header("user-agent", in: head) ?? "").lowercased().hasPrefix("claude-cli")
-  }
-
-  /// The request with a name given to Desktop (ModelRoutes.unprefixed) put back as the model it
-  /// stands for: the body's "model" (Content-Length following), or the id in /v1/models/{id}.
-  /// Anything else, as it is.
-  func unprefixing(head: String, body: Data) -> (String, Data) {
-    guard let line = Self.requestLine(head) else { return (head, body) }
-    if let m = ModelRoutes.model(inPath: line.path) {
-      guard let s = routes.unprefixed(m), let r = head.range(of: "/v1/models/" + m) else { return (head, body) }
-      log?("\(line.method) \(line.path): 模型 \(m) 即 \(s)")
-      return (head.replacingCharacters(in: r, with: "/v1/models/" + s), body)
-    }
-    guard let m = ModelRoutes.model(in: body), let s = routes.unprefixed(m),
-          Self.header("transfer-encoding", in: head)?.lowercased().contains("chunked") != true,
-          let renamed = ModelRoutes.renaming(body, to: s) else { return (head, body) }
-    log?("\(line.method) \(line.path): 模型 \(m) 即 \(s)")
-    let h = head.components(separatedBy: "\r\n").map { l in
-      l.split(separator: ":", maxSplits: 1).first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() } == "content-length" ? "Content-Length: \(renamed.count)" : l
-    }.joined(separator: "\r\n")
-    return (h, renamed)
   }
 
   /// A header's value in the request head, if it is there.

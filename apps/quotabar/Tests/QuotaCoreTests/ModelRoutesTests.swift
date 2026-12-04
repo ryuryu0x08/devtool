@@ -88,26 +88,4 @@ final class ModelRoutesTests: XCTestCase {
     XCTAssertNil(ModelRoutes.renaming(Data(#"["model","a"]"#.utf8), to: "b"))
     XCTAssertNil(ModelRoutes.renaming(Data(), to: "b"))
   }
-
-  func testDesktopSeesTheOtherModelsAsClaudeAndTheirNamesComeBack() throws {
-    let list = #"{"data":[{"id":"claude-sonnet-4-5","display_name":"Sonnet"},{"id":"deepseek-chat","display_name":"DeepSeek Chat"},{"id":"glm-4"}],"has_more":false,"first_id":"claude-sonnet-4-5","last_id":"glm-4"}"#
-    let out = try XCTUnwrap(ModelRoutes.prefixedForDesktop(Data(list.utf8)))
-    XCTAssertEqual(ModelRoutes.ids(in: out), ["claude-sonnet-4-5", "claude-deepseek-chat", "claude-glm-4"])
-    let o = try XCTUnwrap(JSONSerialization.jsonObject(with: out) as? [String: Any])
-    let data = try XCTUnwrap(o["data"] as? [[String: Any]])
-    XCTAssertEqual(data[1]["display_name"] as? String, "DeepSeek Chat")
-    XCTAssertEqual(data[2]["display_name"] as? String, "glm-4")
-    XCTAssertEqual(o["last_id"] as? String, "claude-glm-4")
-    XCTAssertNil(ModelRoutes.prefixedForDesktop(Data("[]".utf8)))
-
-    let r = ModelRoutes(company: ["claude-sonnet-4-5", "glm-4"], lists: [.init(id: "ds", models: ["deepseek-chat"])],
-                        renames: ["kimi": .init(gateway: "ds", model: "deepseek-chat")])
-    XCTAssertEqual(r.unprefixed("claude-deepseek-chat"), "deepseek-chat")
-    XCTAssertEqual(r.unprefixed("claude-glm-4"), "glm-4")
-    XCTAssertEqual(r.unprefixed("claude-kimi"), "kimi")
-    // Names of their own stay: listed, or not ours.
-    XCTAssertNil(r.unprefixed("claude-sonnet-4-5"))
-    XCTAssertNil(r.unprefixed("claude-unknown"))
-    XCTAssertNil(r.unprefixed("deepseek-chat"))
-  }
 }
