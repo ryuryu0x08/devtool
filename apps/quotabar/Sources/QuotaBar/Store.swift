@@ -926,7 +926,14 @@ final class Store {
   /// use `p`'s key. Where either points at another model API than the one set here, asks first
   /// whether to change that too.
   func use(_ p: Person) {
-    guard !p.key.isEmpty else { return }
+    // After this turn: called from a button's action, a question asked right there (a modal
+    // loop inside SwiftUI's handling of the click) shows but takes no clicks, and the app hangs.
+    Task { @MainActor in self.useNow(p) }
+  }
+
+  private func useNow(_ p: Person) {
+    // As the person is now (a refresh may have changed their key meanwhile).
+    guard let p = people.first(where: { $0.id == p.id }), !p.key.isEmpty, !Dialogs.isOpen else { return }
     let base = config.baseURL
     var cliFile: String?
     if let f = ClaudeSettings.file(config.settingsPath) { cliFile = (try? String(contentsOf: f, encoding: .utf8)) ?? "" }
