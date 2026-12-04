@@ -11,10 +11,10 @@ enum Dialogs {
   /// Claude Code or Desktop points at another model API than `wanted`.
   static func otherAPI(current: [String], wanted: String) -> OtherAPI {
     let r = ask(Ask(
-      title: "接口和设置里的不同",
-      message: "切换 key 时, 接口也改成设置里的吗?",
-      lines: current + ["设置里: " + wanted.replacingOccurrences(of: "\n", with: ", ")],
-      buttons: [.init("取消", .cancel), .init("只换 key"), .init("一并换接口", .main)]))
+      title: "连的不是公司的模型接口",
+      message: "下面这些现在连着别的接口 (不是在 QuotaBar 里设的)。换成这个人的 key 时, 接口也改回公司的吗? 只换 key 的话, 公司的 key 发到别的接口, 多半会被拒。",
+      lines: current.map { "现在 " + $0 } + ["改回: " + wanted.replacingOccurrences(of: "\n", with: ", ")],
+      buttons: [.init("取消", .cancel), .init("只换 key"), .init("接口也改回", .main)]))
     switch r.button {
     case 2: return .replace
     case 1: return .keyOnly

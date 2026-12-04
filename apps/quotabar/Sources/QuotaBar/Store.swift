@@ -946,18 +946,21 @@ final class Store {
       return
     }
 
-    // Another model API somewhere: change it too, or only the key?
+    // Another model API somewhere: change it too, or only the key? An other gateway's address
+    // (Claude Code or Desktop set up for that gateway directly) is put right silently, as one of
+    // ours: a person's key is the company's, and would be turned down there.
+    let known = { (url: String?) in self.isOurs(url) || self.gatewayName(at: url) != nil }
     var others: [String] = []
     // Claude Code goes through the forwarder too while it sends the other gateway's models there; an
     // address of ours is put right silently.
     let cliWant = self.cliWant
     if let t = cliFile {
       let now = ClaudeSettings.currentEnv(ClaudeSettings.baseURLKey, in: t)
-      if !ClaudeSettings.sameURL(now, cliWant) && !isOurs(now) { others.append("Claude Code: " + (now ?? "未设置 (官方接口)")) }
+      if !ClaudeSettings.sameURL(now, cliWant) && !known(now) { others.append("Claude Code: " + (now ?? "未设置 (官方接口)")) }
     }
     // Desktop is to use the forwarder while it runs; an address of ours is put right silently.
     let desktopWant = self.desktopWant
-    let desktopChange = onGateway ? DesktopURL.change(current: desktopURL, want: desktopWant, ours: config.ours + [base]) : .same
+    let desktopChange = onGateway ? DesktopURL.change(current: desktopURL, want: desktopWant, ours: config.ours + [base] + gatewayURLs) : .same
     if desktopChange == .ask { others.append("Desktop: " + (desktopURL ?? "未设置")) }
     var setURL = false
     if !others.isEmpty {
@@ -975,7 +978,8 @@ final class Store {
     if cliFile != nil {
       do {
         let urlNow = cliFile.flatMap { ClaudeSettings.currentEnv(ClaudeSettings.baseURLKey, in: $0) }
-        let wantURL = (setURL || isOurs(urlNow)) && !ClaudeSettings.sameURL(urlNow, cliWant) ? cliWant : nil
+        let wantURL = (setURL || known(urlNow)) && !ClaudeSettings.sameURL(urlNow, cliWant) ? cliWant : nil
+        if wantURL != nil, let g = gatewayName(at: urlNow) { parts.append("Claude Code 从「\(g)」改回公司网关") }
         _ = try ClaudeSettings.switchToken(p.key, baseURL: wantURL, path: config.settingsPath)
         withAnimation(.snappy) { readSettings() }
         parts.append("Claude Code 已生效")
@@ -1025,6 +1029,17 @@ final class Store {
   /// The other gateways' keys (those typed in, the gateway complete or not): no person's.
   var gatewayKeys: Set<String> {
     Set(config.gateways.map { $0.key.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+  }
+
+  /// The other gateways' addresses (those typed in).
+  private var gatewayURLs: [String] {
+    config.gateways.map { $0.url.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+  }
+
+  /// The name of the other gateway at address `url`, if it is one's.
+  private func gatewayName(at url: String?) -> String? {
+    guard let url, !url.isEmpty else { return nil }
+    return config.gateways.first { ClaudeSettings.sameURL($0.url.trimmingCharacters(in: .whitespaces), url) }?.label
   }
 
   /// The name of the other gateway whose key `key` is, if it is one's.
