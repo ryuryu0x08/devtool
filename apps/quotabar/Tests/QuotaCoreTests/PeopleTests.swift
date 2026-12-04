@@ -49,4 +49,13 @@ final class PeopleTests: XCTestCase {
     XCTAssertEqual(qs.map(\.key), ["", "sk-1"])
     XCTAssertEqual(qs[1].id, b.id)
   }
+
+  func testAnOtherGatewaysKeyIsNotAPerson() {
+    var ps = [Person(id: "a", key: "sk-deepseek"), Person(id: "b", name: "野", key: "sk-1"), Person(id: "c", key: "sk-2"),
+              Person(id: "d", name: "66", key: "sk-shared")]
+    XCTAssertEqual(People.drop(holding: ["sk-deepseek", "sk-shared"], from: &ps), ["a"])
+    // A key the usage API named stays: it is someone's.
+    XCTAssertEqual(ps.map(\.id), ["b", "c", "d"])
+    XCTAssertEqual(People.drop(holding: [], from: &ps), [])
+  }
 }

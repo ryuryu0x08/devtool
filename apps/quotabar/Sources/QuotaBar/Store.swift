@@ -77,6 +77,7 @@ final class Store {
     forwarding.onForbidden = { [weak self] key in self?.forbidden(key) }
     forwarding.onUsage = { [weak self] in self?.cacheChanged() }
     load()
+    dropGatewayKeys()
     applyRoutes()
     findDesktop()
     readSettings()
@@ -194,8 +195,10 @@ final class Store {
   /// the other gateway's models there.
   var forwardWanted: Bool { config.swapKeys || config.forward && forwardNeeded || !otherGateways.isEmpty }
 
-  /// The key the forwarder sends in place of Desktop's (see DesktopLink.forwarderKey).
-  var forwarderKey: String? { link.forwarderKey }
+  /// The key the forwarder sends in place of Desktop's (see DesktopLink.forwarderKey). Never an
+  /// other gateway's (Desktop set up for one directly): put on the requests for the company's
+  /// gateway, Claude Code's included, it would have them all turned down.
+  var forwarderKey: String? { link.forwarderKey.flatMap { gatewayKeys.contains($0) ? nil : $0 } }
 
   /// The person whose key Desktop uses through the forwarder.
   var desktopPersonNow: Person? { config.swapKeys ? people.first { $0.id == config.desktopPerson } : nil }
@@ -654,6 +657,10 @@ final class Store {
 
   /// Adds a pasted key and reads it right away: its name says whose it is.
   func add(_ text: String) async {
+    if let g = gatewayName(of: text) {
+      notice = Notice(text: "这是其他网关「\(g)」的 key, 不是人员的 key", bad: true)
+      return
+    }
     var ps = config.people
     switch People.add(text, to: &ps) {
     case .empty:
@@ -686,9 +693,11 @@ final class Store {
     }
   }
 
-  /// Claude Code's current key, if it isn't in the list (and wasn't replaced): it is someone's.
+  /// Claude Code's current key, if it isn't in the list (and wasn't replaced): it is someone's,
+  /// unless it is an other gateway's (Claude Code set up for that gateway directly).
   private func adoptClaudeKey() {
-    guard let t = activeToken, !t.isEmpty, !config.retired.contains(t), !people.contains(where: { $0.key == t }) else { return }
+    guard let t = activeToken, !t.isEmpty, !config.retired.contains(t), !gatewayKeys.contains(t),
+          !people.contains(where: { $0.key == t }) else { return }
     if case .added = People.add(t, to: &config.people) { saveConfig() }
   }
 
@@ -1006,6 +1015,34 @@ final class Store {
     }
   }
 
+  /// The other gateways' keys (those typed in, the gateway complete or not): no person's.
+  var gatewayKeys: Set<String> {
+    Set(config.gateways.map { $0.key.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+  }
+
+  /// The name of the other gateway whose key `key` is, if it is one's.
+  private func gatewayName(of key: String) -> String? {
+    let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !k.isEmpty else { return nil }
+    return config.gateways.first { $0.key.trimmingCharacters(in: .whitespacesAndNewlines) == k }?.label
+  }
+
+  /// Entries that only hold an other gateway's key (taken in as Claude Code's key, or pasted
+  /// before that gateway was set) go: the usage API turns them down, and as people they would
+  /// be switched to and given to Desktop.
+  private func dropGatewayKeys() {
+    let gone = People.drop(holding: gatewayKeys, from: &config.people)
+    guard !gone.isEmpty else { return }
+    for id in gone {
+      failures[id] = nil
+      failingSince[id] = nil
+    }
+    history.removeAll { gone.contains($0.key) }
+    if let d = config.desktopPerson, gone.contains(d) { config.desktopPerson = nil }
+    saveConfig()
+    writeHistory()
+  }
+
   /// Saves the gateways as edited: with one set (or none any more) the forwarder starts (or
   /// stops), and Claude Code and Desktop follow it.
   func saveGateways(_ list: [GatewayConfig]) {
@@ -1013,6 +1050,7 @@ final class Store {
     let was = otherGateways
     config.gateways = list
     saveConfig()
+    dropGatewayKeys()
     let now = otherGateways
     guard now != was else { return }
     if was.isEmpty != now.isEmpty {
@@ -1031,7 +1069,8 @@ final class Store {
       applyRoutes()
       return
     }
-    let companyKey = forwarderKey ?? activeToken ?? people.first { !$0.key.isEmpty }?.key
+    let code = activeToken.flatMap { gatewayKeys.contains($0) ? nil : $0 }
+    let companyKey = forwarderKey ?? code ?? people.first { !$0.key.isEmpty }?.key
     let mineURL = URL(string: config.baseURL.trimmingCharacters(in: .whitespaces)).flatMap(ModelLists.listURL)
     async let mine = Self.ids(mineURL, key: companyKey)
     let theirs = await withTaskGroup(of: (Int, [String]?).self) { group in

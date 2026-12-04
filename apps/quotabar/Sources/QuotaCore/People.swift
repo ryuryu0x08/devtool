@@ -52,6 +52,16 @@ public enum People {
     return .added(id: p.id)
   }
 
+  /// Drops the entries that hold one of `keys` (the other gateways' keys: they are not anyone's
+  /// key for the usage API) and were never named by it; returns their ids. A named one keeps its
+  /// key: the usage API read it, so it is a person's.
+  @discardableResult
+  public static func drop(holding keys: Set<String>, from people: inout [Person]) -> [String] {
+    let gone = people.filter { $0.name == nil && !$0.key.isEmpty && keys.contains($0.key) }.map(\.id)
+    people.removeAll { gone.contains($0.id) }
+    return gone
+  }
+
   public struct Bound: Equatable, Sendable {
     /// The person who now has the key.
     public var id: String
