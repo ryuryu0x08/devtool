@@ -80,9 +80,13 @@ final class StatusBar: NSObject {
   }
 
   /// The icon, the active person's name, and what they can still use today (nil while there is
-  /// no reading to show).
+  /// no reading to show); with Claude Code on an other gateway's key, that gateway's name.
   private static func parts(_ store: Store) -> (String, String?, String?) {
-    guard let p = store.active else { return ("gauge.with.dots.needle.50percent", nil, nil) }
+    guard let p = store.active else {
+      // Claude Code is on an other gateway's key: that gateway (it has no usage to show).
+      if let g = store.activeGateway { return ("arrow.triangle.branch", g, nil) }
+      return ("gauge.with.dots.needle.50percent", nil, nil)
+    }
     let g: GoodReading
     switch store.shown(p) {
     case .noKey:

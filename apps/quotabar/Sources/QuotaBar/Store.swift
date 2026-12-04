@@ -1042,8 +1042,11 @@ final class Store {
     return config.gateways.first { ClaudeSettings.sameURL($0.url.trimmingCharacters(in: .whitespaces), url) }?.label
   }
 
+  /// The other gateway whose key Claude Code is set to (set up for it directly), by name.
+  var activeGateway: String? { activeToken.flatMap { gatewayName(of: $0) } }
+
   /// The name of the other gateway whose key `key` is, if it is one's.
-  private func gatewayName(of key: String) -> String? {
+  func gatewayName(of key: String) -> String? {
     let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !k.isEmpty else { return nil }
     return config.gateways.first { $0.key.trimmingCharacters(in: .whitespacesAndNewlines) == k }?.label
