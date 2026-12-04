@@ -361,7 +361,7 @@ final class Store {
     guard restart else { return }
     // After this turn: a question asked in the middle of a refresh or an animation would hold
     // them up.
-    Task { @MainActor in self.restartAsSet(why: why, notice: n.id) }
+    Task { @MainActor in await self.restartAsSet(why: why, notice: n.id) }
   }
 
   /// A restart question is open.
@@ -424,7 +424,7 @@ final class Store {
   }
 
   /// Relaunches Desktop, asks first, or leaves a button for it in the message, as set.
-  private func restartAsSet(why: String, notice id: UUID) {
+  private func restartAsSet(why: String, notice id: UUID) async {
     // Quit meanwhile (it reads the change when opened), or the change undone: nothing to do.
     readDesktop()
     guard desktopRunning, !desktopLacks.isEmpty else { return }
@@ -437,7 +437,7 @@ final class Store {
     if choice == .ask {
       askingRestart = true
       defer { askingRestart = false }
-      let (now, remember) = Dialogs.restartDesktop(why: why)
+      let (now, remember) = await Dialogs.restartDesktop(why: why)
       choice = now ? .always : .never
       if remember { setDesktopRestart(choice) }
     }
@@ -928,10 +928,10 @@ final class Store {
   func use(_ p: Person) {
     // After this turn: called from a button's action, a question asked right there (a modal
     // loop inside SwiftUI's handling of the click) shows but takes no clicks, and the app hangs.
-    Task { @MainActor in self.useNow(p) }
+    Task { @MainActor in await self.useNow(p) }
   }
 
-  private func useNow(_ p: Person) {
+  private func useNow(_ p: Person) async {
     // As the person is now (a refresh may have changed their key meanwhile).
     guard let p = people.first(where: { $0.id == p.id }), !p.key.isEmpty, !Dialogs.isOpen else { return }
     let base = config.baseURL
@@ -967,7 +967,7 @@ final class Store {
       var wanted = base
       if cliWant != base { wanted += "\nClaude Code 经本地转发: " + cliWant }
       if desktopWant != base { wanted += "\nDesktop 经本地转发: " + desktopWant }
-      switch Dialogs.otherAPI(current: others, wanted: wanted) {
+      switch await Dialogs.otherAPI(current: others, wanted: wanted) {
       case .replace: setURL = true
       case .keyOnly: setURL = false
       case .cancel: return

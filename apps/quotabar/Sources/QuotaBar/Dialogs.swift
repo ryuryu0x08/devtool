@@ -1,6 +1,8 @@
 // The questions QuotaBar asks (switching a key, restarting Desktop), in a dialog of its own: the
 // app's fonts and colours, the reason first, the buttons in one row (the main one on the right,
-// Return; Esc cancels). Shown in the middle of the screen, waiting for the answer like an alert.
+// Return; Esc cancels). Shown over the window asked from, or in the middle of the screen. The
+// answer is awaited, not taken in a modal loop: a modal loop run from a click (a button in the
+// panel) showed the dialog but took no clicks, and the app hung.
 import AppKit
 import SwiftUI
 
@@ -9,8 +11,8 @@ enum Dialogs {
   enum OtherAPI { case replace, keyOnly, cancel }
 
   /// Claude Code or Desktop points at another model API than `wanted`.
-  static func otherAPI(current: [String], wanted: String) -> OtherAPI {
-    let r = ask(Ask(
+  static func otherAPI(current: [String], wanted: String) async -> OtherAPI {
+    let r = await ask(Ask(
       title: "连的不是公司的模型接口",
       message: "下面这些现在连着别的接口 (不是在 QuotaBar 里设的)。换成这个人的 key 时, 接口也改回公司的吗? 只换 key 的话, 公司的 key 发到别的接口, 多半会被拒。",
       lines: current.map { "现在 " + $0 } + ["改回: " + wanted.replacingOccurrences(of: "\n", with: ", ")],
@@ -23,8 +25,8 @@ enum Dialogs {
   }
 
   /// Desktop's configuration changed (`why`): relaunch it now? And remember the answer?
-  static func restartDesktop(why: String) -> (now: Bool, remember: Bool) {
-    let r = ask(Ask(
+  static func restartDesktop(why: String) async -> (now: Bool, remember: Bool) {
+    let r = await ask(Ask(
       title: "重启 Claude Desktop?",
       message: why,
       note: "Desktop 只在启动时读配置; 重启会中断进行中的对话",
@@ -56,8 +58,8 @@ enum Dialogs {
   /// A question is open (another one waits for it, or is answered otherwise).
   private(set) static var isOpen = false
 
-  /// Shows `a` and waits for a button (its index; Esc and closing give the cancel one's).
-  private static func ask(_ a: Ask) -> (button: Int, remember: Bool) {
+  /// Shows `a` and waits for a button (its index; Esc gives the cancel one's).
+  private static func ask(_ a: Ask) async -> (button: Int, remember: Bool) {
     isOpen = true
     defer { isOpen = false }
     // Over the window it is asked from (the panel, the dashboard), else in the middle of the screen;
@@ -66,35 +68,39 @@ enum Dialogs {
     StatusBar.shared.holdPanel(true)
     defer { StatusBar.shared.holdPanel(false) }
     let cancel = a.buttons.firstIndex { $0.kind == .cancel } ?? 0
-    var remember = false
     let panel = DialogPanel()
-    let view = DialogView(ask: a) { i, r in
-      remember = r
-      NSApp.stopModal(withCode: NSApplication.ModalResponse(rawValue: i))
-    }
-    let host = NSHostingView(rootView: view)
-    panel.contentView = host
-    panel.setContentSize(host.fittingSize)
-    panel.onCancel = { NSApp.stopModal(withCode: NSApplication.ModalResponse(rawValue: cancel)) }
-    if let over {
-      // Above it, the panel's level too.
-      panel.level = NSWindow.Level(rawValue: max(NSWindow.Level.modalPanel.rawValue, over.level.rawValue + 1))
-      let f = over.frame, size = panel.frame.size
-      var o = NSPoint(x: f.midX - size.width / 2, y: f.maxY - size.height - min(120, max(40, (f.height - size.height) / 3)))
-      if let screen = (over.screen ?? NSScreen.main)?.visibleFrame {
-        o.x = min(max(o.x, screen.minX + 8), screen.maxX - size.width - 8)
-        o.y = min(max(o.y, screen.minY + 8), screen.maxY - size.height - 8)
+    let r: (Int, Bool) = await withCheckedContinuation { cont in
+      var answered = false
+      let answer = { (i: Int, remember: Bool) in
+        guard !answered else { return }
+        answered = true
+        panel.orderOut(nil)
+        over?.makeKeyAndOrderFront(nil)
+        cont.resume(returning: (i, remember))
+        // Its view (whose button this may be) goes after this turn; it holds the panel too.
+        DispatchQueue.main.async { panel.contentView = nil; panel.onCancel = nil }
       }
-      panel.setFrameOrigin(o)
-    } else {
-      panel.center()
+      let host = NSHostingView(rootView: DialogView(ask: a) { i, r in answer(i, r) })
+      panel.contentView = host
+      panel.setContentSize(host.fittingSize)
+      panel.onCancel = { answer(cancel, false) }
+      if let over {
+        // Above it, the panel's level too.
+        panel.level = NSWindow.Level(rawValue: max(NSWindow.Level.modalPanel.rawValue, over.level.rawValue + 1))
+        let f = over.frame, size = panel.frame.size
+        var o = NSPoint(x: f.midX - size.width / 2, y: f.maxY - size.height - min(120, max(40, (f.height - size.height) / 3)))
+        if let screen = (over.screen ?? NSScreen.main)?.visibleFrame {
+          o.x = min(max(o.x, screen.minX + 8), screen.maxX - size.width - 8)
+          o.y = min(max(o.y, screen.minY + 8), screen.maxY - size.height - 8)
+        }
+        panel.setFrameOrigin(o)
+      } else {
+        panel.center()
+      }
+      NSApp.activate(ignoringOtherApps: true)
+      panel.makeKeyAndOrderFront(nil)
     }
-    NSApp.activate(ignoringOtherApps: true)
-    panel.makeKeyAndOrderFront(nil)
-    let r = NSApp.runModal(for: panel).rawValue
-    panel.orderOut(nil)
-    over?.makeKeyAndOrderFront(nil)
-    return (a.buttons.indices.contains(r) ? r : cancel, remember)
+    return (a.buttons.indices.contains(r.0) ? r.0 : cancel, r.1)
   }
 }
 
