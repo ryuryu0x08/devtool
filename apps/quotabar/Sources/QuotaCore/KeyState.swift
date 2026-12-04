@@ -23,7 +23,9 @@ public struct KeyState: Equatable, Sendable {
   public init(_ q: Usage) {
     dailyLeft = max(0, (q.dailyLimit ?? 0) - (q.daily ?? 0))
     overRoom = max(0, (q.overLimit ?? 0) - (q.over ?? 0))
-    let poolLeft = (q.poolLimit ?? 0) > 0 ? max(0, q.poolLimit! - (q.pool ?? 0)) : .infinity
+    // A pool the reply gives, even one of 0 (none for now: used up), caps the overflow; only a
+    // reply without one leaves it uncapped.
+    let poolLeft = q.poolLimit.map { max(0, $0 - (q.pool ?? 0)) } ?? .infinity
     overAvail = min(overRoom, q.overAvail ?? poolLeft, poolLeft)
     poolCaps = overAvail < overRoom
     left = dailyLeft + overAvail
@@ -61,5 +63,11 @@ public enum Fmt {
   public static func pct(_ used: Double?, _ limit: Double?) -> Double {
     guard let limit, limit > 0 else { return 0 }
     return (used ?? 0) / limit * 100
+  }
+
+  /// The shared pool's use as a percentage: a pool of 0 (none for now) is full.
+  public static func poolPct(_ q: Usage) -> Double {
+    guard let limit = q.poolLimit else { return 0 }
+    return limit > 0 ? pct(q.pool, limit) : 100
   }
 }

@@ -406,9 +406,12 @@ extension LocalForwarderTests {
   }
 
   /// A request through the forwarder: its status and body.
-  private func call(_ port: UInt16, _ method: String, _ path: String, body: String? = nil, key: String? = "sk-client") async throws -> (Int, String) {
+  /// `agent`: Claude Code's by default (Desktop's lists get the claude- prefix).
+  private func call(_ port: UInt16, _ method: String, _ path: String, body: String? = nil, key: String? = "sk-client",
+                    agent: String = "claude-cli/2.0.0 (external, cli)") async throws -> (Int, String) {
     var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(path)")!)
     req.httpMethod = method
+    req.setValue(agent, forHTTPHeaderField: "User-Agent")
     if let key { req.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
     req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
     req.setValue("tools-2024", forHTTPHeaderField: "anthropic-beta")
@@ -456,6 +459,24 @@ extension LocalForwarderTests {
     (status, _) = try await call(port, "POST", "/v1/messages", body: #"{"model":"glm-b"}"#)
     XCTAssertEqual(status, 200)
     XCTAssertEqual(a.heads.count, 3)
+  }
+
+  func testDesktopSeesOtherModelsAsClaudeAndItsRequestsLoseThePrefix() async throws {
+    let (a, b, f, port) = try await twoGateways(["claude-a"], ["glm-b"], port: 48260)
+    defer { f.stop() }
+    let (status, body) = try await call(port, "GET", "/v1/models", agent: "Claude/1.0 (desktop)")
+    XCTAssertEqual(status, 200)
+    XCTAssertEqual(ModelRoutes.ids(in: Data(body.utf8)), ["claude-a", "claude-glm-b"])
+    // Claude Code gets the names as they are.
+    let (_, cli) = try await call(port, "GET", "/v1/models")
+    XCTAssertEqual(ModelRoutes.ids(in: Data(cli.utf8)), ["claude-a", "glm-b"])
+    // The prefixed name goes to the gateway that lists it, as its own name.
+    _ = try await call(port, "POST", "/v1/messages", body: #"{"model":"claude-glm-b","max_tokens":1}"#, agent: "Claude/1.0 (desktop)")
+    XCTAssertEqual(b.bodies.last, #"{"model":"glm-b","max_tokens":1}"#)
+    XCTAssertEqual(header("content-length", b.heads.last ?? ""), "Content-Length: 32")
+    // A claude model of the company's stays as it is.
+    _ = try await call(port, "POST", "/v1/messages", body: #"{"model":"claude-a"}"#, agent: "Claude/1.0 (desktop)")
+    XCTAssertEqual(a.bodies.last, #"{"model":"claude-a"}"#)
   }
 
   func testTheModelListIsBothListsAsOneEachReadWithItsKey() async throws {

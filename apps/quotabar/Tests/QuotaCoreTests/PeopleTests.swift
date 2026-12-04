@@ -58,4 +58,15 @@ final class PeopleTests: XCTestCase {
     XCTAssertEqual(ps.map(\.id), ["b", "c", "d"])
     XCTAssertEqual(People.drop(holding: [], from: &ps), [])
   }
+
+  func testAPersonDraggedOntoAnotherTakesTheirPlace() {
+    var ps = ["a", "b", "c", "d"].map { Person(id: $0, key: "sk-" + $0) }
+    XCTAssertTrue(People.move("a", to: "c", in: &ps))
+    XCTAssertEqual(ps.map(\.id), ["b", "c", "a", "d"])
+    XCTAssertTrue(People.move("d", to: "b", in: &ps))
+    XCTAssertEqual(ps.map(\.id), ["d", "b", "c", "a"])
+    XCTAssertFalse(People.move("d", to: "d", in: &ps))
+    XCTAssertFalse(People.move("x", to: "b", in: &ps))
+    XCTAssertEqual(ps.map(\.id), ["d", "b", "c", "a"])
+  }
 }

@@ -132,9 +132,9 @@ final class Store {
     return .waiting
   }
 
-  /// The newest reading that has the shared pool.
+  /// The newest reading that has the shared pool (one of 0 too: it is used up for now).
   var poolReading: Usage? {
-    people.compactMap(\.lastGood).filter { ($0.usage.poolLimit ?? 0) > 0 }.max { $0.at < $1.at }?.usage
+    people.compactMap(\.lastGood).filter { $0.usage.poolLimit != nil }.max { $0.at < $1.at }?.usage
   }
 
   // MARK: - Config
@@ -503,6 +503,14 @@ final class Store {
 
   func setBarStyle(_ s: BarStyle) {
     config.barStyle = s
+    saveConfig()
+  }
+
+  /// Person `id` dragged onto `target` in the settings: the panel and the dashboard follow the order.
+  func movePerson(_ id: String, to target: String) {
+    var ps = config.people
+    guard People.move(id, to: target, in: &ps) else { return }
+    withAnimation(.snappy) { config.people = ps }
     saveConfig()
   }
 

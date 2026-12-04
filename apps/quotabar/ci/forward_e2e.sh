@@ -194,7 +194,7 @@ build/QuotaBar.app/Contents/MacOS/QuotaBar --requests >>"$TMP/app.log" 2>&1 &
 cli_wait "http://127.0.0.1:47831"
 grep -q '"ANTHROPIC_AUTH_TOKEN": "sk-demo-yy"' "$TMP/claude/settings.json" || { echo "Claude Code's key changed"; exit 1; }
 echo "OK: with another gateway, Claude Code moved to the forwarder by itself (its key kept)"
-models="$(curl -sS -m 20 -H 'Authorization: Bearer sk-demo-yy' -H 'anthropic-version: 2023-06-01' "http://127.0.0.1:47831/v1/models?limit=100")"
+models="$(curl -sS -m 20 -A 'claude-cli/2.0.0 (external, cli)' -H 'Authorization: Bearer sk-demo-yy' -H 'anthropic-version: 2023-06-01' "http://127.0.0.1:47831/v1/models?limit=100")"
 echo "models: $models"
 python3 -c 'import json,sys; ids=[m["id"] for m in json.loads(sys.argv[1])["data"]]; assert ids == ["claude-company", "glm-other"], ids' "$models"
 reply="$(curl -sS -m 20 -H 'Authorization: Bearer sk-demo-yy' -H 'anthropic-version: 2023-06-01' -H 'Content-Type: application/json' -d '{"model":"glm-other","max_tokens":1}' "http://127.0.0.1:47831/v1/messages")"
@@ -218,7 +218,7 @@ echo "OK: an earlier version's other gateway (otherURL, otherKey) is read as the
 other_config multi
 build/QuotaBar.app/Contents/MacOS/QuotaBar --requests >>"$TMP/app.log" 2>&1 &
 for _ in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:47831/" && break; sleep 0.5; done
-models="$(curl -sS -m 20 -H 'Authorization: Bearer sk-demo-yy' -H 'anthropic-version: 2023-06-01' "http://127.0.0.1:47831/v1/models?limit=100")"
+models="$(curl -sS -m 20 -A 'claude-cli/2.0.0 (external, cli)' -H 'Authorization: Bearer sk-demo-yy' -H 'anthropic-version: 2023-06-01' "http://127.0.0.1:47831/v1/models?limit=100")"
 echo "models: $models"
 python3 -c 'import json,sys; ids=[m["id"] for m in json.loads(sys.argv[1])["data"]]; assert ids == ["claude-company", "glm-other", "ds-typed"], ids' "$models"
 reply="$(curl -sS -m 20 -H 'Authorization: Bearer sk-demo-yy' -H 'Content-Type: application/json' -d '{"model":"ds-typed","max_tokens":1}' "http://127.0.0.1:47831/v1/messages")"

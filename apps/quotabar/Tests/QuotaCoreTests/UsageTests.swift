@@ -139,4 +139,17 @@ final class TrendTests: XCTestCase {
     XCTAssertTrue(net.worthBar(hasReading: false, failingFor: 0))
     XCTAssertTrue(key.worthBar(hasReading: true, failingFor: 0))
   }
+
+  func testAPoolOfZeroIsUsedUpNotMissing() {
+    // The pool is gone for now (0/0): no overflow, as with a full one.
+    let none = KeyState(Usage(daily: 200, dailyLimit: 200, over: 0, overLimit: 100, pool: 0, poolLimit: 0))
+    XCTAssertEqual(none.overAvail, 0)
+    XCTAssertEqual(none.kind, .out)
+    XCTAssertEqual(none.chip, "共用池已满")
+    XCTAssertTrue(none.poolCaps)
+    XCTAssertEqual(Fmt.poolPct(Usage(pool: 0, poolLimit: 0)), 100)
+    // A reply that says nothing of a pool leaves the overflow to its own limit.
+    XCTAssertEqual(KeyState(Usage(daily: 200, dailyLimit: 200, over: 0, overLimit: 100)).overAvail, 100)
+    XCTAssertEqual(Fmt.poolPct(Usage()), 0)
+  }
 }

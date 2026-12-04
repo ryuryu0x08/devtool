@@ -62,6 +62,17 @@ public enum People {
     return gone
   }
 
+  /// Moves person `id` to where `target` is (dragged onto them): the others keep their order.
+  /// false when either isn't there, or they are the same.
+  @discardableResult
+  public static func move(_ id: String, to target: String, in people: inout [Person]) -> Bool {
+    guard id != target, let from = people.firstIndex(where: { $0.id == id }),
+          let to = people.firstIndex(where: { $0.id == target }) else { return false }
+    let p = people.remove(at: from)
+    people.insert(p, at: to)
+    return true
+  }
+
   public struct Bound: Equatable, Sendable {
     /// The person who now has the key.
     public var id: String

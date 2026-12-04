@@ -165,10 +165,23 @@ private struct PersonKeyRow: View {
   @Environment(Store.self) private var store
   let p: Person
   @State private var copied = false
+  /// Another person is dragged over this one.
+  @State private var target = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack {
+        // Dragged by the handle (the key below is selectable text): onto another person, it
+        // takes their place; the panel and the dashboard show people in this order.
+        Image(systemName: "line.3.horizontal")
+          .font(.system(size: 11))
+          .foregroundStyle(.tertiary)
+          .frame(width: 16, height: 16)
+          .contentShape(Rectangle())
+          .draggable(PersonDrag.prefix + p.id) {
+            Text(p.label).font(.serif(14, .semibold)).padding(6)
+          }
+          .help("拖动调整顺序")
         Text(p.label).font(p.name == nil ? .mono(13) : .serif(14, .semibold))
         Spacer()
         if !p.key.isEmpty {
@@ -196,9 +209,23 @@ private struct PersonKeyRow: View {
         .textSelection(.enabled)
         .lineLimit(2)
         .truncationMode(.middle)
+        .padding(.leading, 24)
     }
     .padding(.vertical, 2)
+    .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(target ? 0.15 : 0)).padding(-4))
+    .animation(.snappy, value: target)
+    .dropDestination(for: String.self) { items, _ in
+      guard let id = items.first.flatMap(PersonDrag.id) else { return false }
+      store.movePerson(id, to: p.id)
+      return true
+    } isTargeted: { target = $0 }
   }
+}
+
+/// What a dragged person carries: their id, marked so that other dragged text isn't taken for one.
+private enum PersonDrag {
+  static let prefix = "quotabar-person:"
+  static func id(_ s: String) -> String? { s.hasPrefix(prefix) ? String(s.dropFirst(prefix.count)) : nil }
 }
 
 /// Under an http model API: the local forwarder Desktop needs, shown on only once it runs.

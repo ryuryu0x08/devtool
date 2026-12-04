@@ -108,13 +108,13 @@ struct PoolRow: View {
   let q: Usage
 
   var body: some View {
-    let p = Fmt.pct(q.pool, q.poolLimit)
+    let p = Fmt.poolPct(q)
     let color: Color = p >= 100 ? .red : p >= 80 ? .orange : .accentColor
     VStack(alignment: .leading, spacing: 6) {
       HStack(alignment: .firstTextBaseline, spacing: 4) {
         Text("共用额度池").font(.ui(12, .medium))
         Spacer()
-        RollingNumber(value: q.pool, size: 14)
+        RollingNumber(value: q.pool ?? 0, size: 14)
         Text("/ \(Fmt.num(q.poolLimit))").font(.ui(12)).foregroundStyle(.secondary).monospacedDigit()
         Text(String(format: "%.1f%%", p)).font(.ui(11, .semibold)).foregroundStyle(color).monospacedDigit()
           .padding(.leading, 4)

@@ -74,6 +74,46 @@ public struct ModelRoutes: Equatable, Sendable {
     (models(of: id) ?? []).filter { owner[$0] != id }
   }
 
+  // MARK: - Desktop's names
+
+  /// Claude Desktop only offers the models whose id starts with "claude": the others get this in
+  /// front in the lists it is answered, and lose it again in its requests.
+  public static let desktopPrefix = "claude-"
+
+  /// A model id Desktop offers as it is.
+  static func claudeNamed(_ id: String) -> Bool { id.lowercased().hasPrefix("claude") }
+
+  /// A /v1/models reply for Desktop: each id not named claude… with `desktopPrefix` in front
+  /// (unless the list has that name already); display names and the rest as they were. nil if it
+  /// isn't a list.
+  public static func prefixedForDesktop(_ reply: Data) -> Data? {
+    guard var o = try? JSONSerialization.jsonObject(with: reply) as? [String: Any],
+          let data = o["data"] as? [[String: Any]] else { return nil }
+    let have = Set(data.compactMap { $0["id"] as? String })
+    let out: [[String: Any]] = data.map { m in
+      guard let id = m["id"] as? String, !claudeNamed(id), !have.contains(desktopPrefix + id) else { return m }
+      var m = m
+      m["id"] = desktopPrefix + id
+      if m["display_name"] == nil { m["display_name"] = id }
+      return m
+    }
+    o["data"] = out
+    if let f = out.first?["id"] { o["first_id"] = f }
+    if let l = out.last?["id"] { o["last_id"] = l }
+    return try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys])
+  }
+
+  /// The model `model` stands for when it is a name given to Desktop (`desktopPrefix` in front of
+  /// a listed model or a mapped one); nil when it is a name of its own (listed, mapped, or not
+  /// one of ours).
+  public func unprefixed(_ model: String) -> String? {
+    let p = Self.desktopPrefix
+    guard model.hasPrefix(p), !company.contains(model), owner[model] == nil, renames[model] == nil else { return nil }
+    let s = String(model.dropFirst(p.count))
+    guard !s.isEmpty, !Self.claudeNamed(s), company.contains(s) || owner[s] != nil || renames[s] != nil else { return nil }
+    return s
+  }
+
   /// The model a request's body asks for: the "model" string of a JSON object; nil otherwise.
   public static func model(in body: Data) -> String? {
     guard !body.isEmpty, let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any],

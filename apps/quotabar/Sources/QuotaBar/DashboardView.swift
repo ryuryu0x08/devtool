@@ -81,14 +81,14 @@ struct PoolCard: View {
   let q: Usage
 
   var body: some View {
-    let p = Fmt.pct(q.pool, q.poolLimit)
+    let p = Fmt.poolPct(q)
     let color: Color = p >= 100 ? .red : p >= 80 ? .orange : .accentColor
     VStack(alignment: .leading, spacing: 10) {
       HStack(alignment: .firstTextBaseline) {
         VStack(alignment: .leading, spacing: 2) {
           Text("共用额度池").font(.ui(12)).foregroundStyle(.secondary)
           HStack(alignment: .firstTextBaseline, spacing: 4) {
-            RollingNumber(value: q.pool)
+            RollingNumber(value: q.pool ?? 0)
             Text("/ \(Fmt.num(q.poolLimit))").font(.ui(13)).foregroundStyle(.secondary).monospacedDigit()
           }
         }
@@ -100,7 +100,7 @@ struct PoolCard: View {
           .animation(.snappy, value: p)
       }
       FillBar(fraction: p / 100, color: color)
-      Text(p >= 100 ? "已满: 超额暂不可用" : "剩 \(Fmt.num((q.poolLimit ?? 0) - (q.pool ?? 0))) · 超额从这里扣")
+      Text(q.poolLimit == 0 ? "暂时没有共用额度: 超额暂不可用" : p >= 100 ? "已满: 超额暂不可用" : "剩 \(Fmt.num((q.poolLimit ?? 0) - (q.pool ?? 0))) · 超额从这里扣")
         .font(.ui(11.5)).foregroundStyle(.secondary)
     }
     .card()
