@@ -524,7 +524,7 @@ private struct ModelMapRows: View {
           }
           ForEach($rows) { $r in
             GridRow(alignment: .center) {
-              ModelField(text: $r.from, prompt: "填 Desktop 用的模型名", groups: Array(store.modelGroups(company: true).prefix(1)))
+              ModelField(text: $r.from, prompt: "填 Desktop 用的模型名", groups: [store.desktopModelGroup()])
               Text("→").font(.ui(13)).foregroundStyle(.secondary)
               GatewayPicker(id: Binding(get: { $r.wrappedValue.gateway ?? "" }, set: { $r.wrappedValue.gateway = $0.isEmpty ? nil : $0 }))
               ModelField(text: $r.to, prompt: "选择或输入", groups: store.modelGroups(company: true)) { id in $r.wrappedValue.gateway = id.isEmpty ? nil : id }
@@ -584,6 +584,12 @@ struct ModelGroup: Identifiable {
 extension Store {
   /// Each gateway's models as last read, for the model menus: the company's first (with
   /// `company`), then the others in their order; each one's sorted by name ("v4.2" before "v4.10").
+  /// The models Desktop itself offers (its catalog, in its order; its built-in ones without it).
+  /// Never a gateway's list: the left side of a mapping is what Desktop asks for.
+  func desktopModelGroup() -> ModelGroup {
+    ModelGroup(id: "", name: "Desktop", models: DesktopModels.ids(root: config.desktopRoot))
+  }
+
   func modelGroups(company: Bool) -> [ModelGroup] {
     let sort = { (m: [String]) in m.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
     var out: [ModelGroup] = []
