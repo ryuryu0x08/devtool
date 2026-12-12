@@ -29,6 +29,18 @@ POLICY='{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","
 s3 s3api put-bucket-policy --bucket "$S3_BUCKET" --policy "$POLICY" && echo "bucket policy set: anyone may get objects" || echo "bucket policy not set (the server may not take one): allow anonymous reads of $S3_BUCKET there"
 
 put "$ZIP" build/QuotaBar.zip application/zip
+# The zip must be there, whole, and readable as the app reads it (no key) before latest.json names it.
+SIZE="$(stat -f%z build/QuotaBar.zip)"
+echo "zip: $SIZE bytes; stored: $(s3 s3api head-object --bucket "$S3_BUCKET" --key "$ZIP" --query ContentLength --output text 2>&1)"
+for wait in 2 5 10 0; do
+  code="$(curl -sS -m 60 -o build/check.zip -w '%{http_code}' "$S3_ENDPOINT/$S3_BUCKET/$ZIP" || true)"
+  got="$( [ -f build/check.zip ] && shasum -a 256 build/check.zip | cut -d' ' -f1 )"
+  echo "zip without a key: HTTP $code"
+  [ "$code" = 200 ] && [ "$got" = "$SUM" ] && break
+  [ "$wait" = 0 ] && { echo "::error::$S3_ENDPOINT/$S3_BUCKET/$ZIP is not readable whole without a key (HTTP $code); latest.json left as it was"; exit 1; }
+  sleep "$wait"
+  put "$ZIP" build/QuotaBar.zip application/zip || true
+done
 python3 - "$SHA" "$BUILT" "$SUBJECT" "$ZIP" "$SUM" > build/latest.json <<'PY'
 import json, sys
 c, b, s, z, h = sys.argv[1:]

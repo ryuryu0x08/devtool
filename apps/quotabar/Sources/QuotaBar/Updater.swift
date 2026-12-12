@@ -119,7 +119,7 @@ final class Updater {
     do {
       let (data, resp) = try await URLSession.shared.data(from: zip)
       let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-      guard (200..<300).contains(status) else { throw Failed("下载回了 HTTP \(status)") }
+      guard (200..<300).contains(status) else { throw Failed("下载 \(zip.lastPathComponent) 回了 HTTP \(status)") }
       guard m.matches(data) else { throw Failed("下载的文件校验不对 (SHA-256)") }
       let me = Bundle.main.bundleURL
       let app = try await Task.detached { try Self.unpack(data, fontsFrom: me) }.value
